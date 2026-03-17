@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>风味地牢 - Flavor Dungeon</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            color: #fff;
+        }
+        #gameContainer { text-align: center; max-width: 1000px; }
+        #gameCanvas {
+            border: 4px solid #4a4a6a;
+            background: #0f0f1a;
+            image-rendering: pixelated;
+            box-shadow: 0 0 30px rgba(26, 188, 156, 0.3);
+        }
+        #ui {
+            margin-top: 10px;
+            padding: 15px;
+            background: linear-gradient(90deg, #2a2a4a, #1a1a3a);
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            font-size: 16px;
+            border: 2px solid #4a4a6a;
+        }
+        .stat { display: flex; align-items: center; gap: 8px; }
+        .stat-icon { width: 24px; height: 24px; display: inline-block; border-radius: 4px; font-size: 14px; line-height: 24px; }
+        #controls { margin-top: 15px; color: #888; font-size: 14px; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 5px; }
+        #message { margin-top: 10px; min-height: 30px; color: #f1c40f; font-size: 16px; font-weight: bold; }
+        #flavorCards { margin-top: 15px; padding: 15px; background: rgba(42, 42, 74, 0.8); border-radius: 10px; border: 2px solid #4a4a6a; }
+        #flavorCards h3 { color: #1abc9c; margin-bottom: 10px; font-size: 14px; }
+        .card-container { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+        .flavor-card { width: 70px; height: 100px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: transform 0.2s; border: 2px solid rgba(255,255,255,0.3); font-size: 28px; position: relative; }
+        .flavor-card:hover { transform: translateY(-5px); }
+        .flavor-card.selected { transform: translateY(-10px); box-shadow: 0 0 20px rgba(255,255,255,0.5); border-color: #fff; }
+        .flavor-card.sour { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+        .flavor-card.sweet { background: linear-gradient(135deg, #e74c3c, #c0392b); }
+        .flavor-card.bitter { background: linear-gradient(135deg, #8e44ad, #6c3483); }
+        .flavor-card.aromatic { background: linear-gradient(135deg, #f39c12, #d68910); }
+        .flavor-card.umami { background: linear-gradient(135deg, #3498db, #2980b9); }
+        .card-name { font-size: 12px; margin-top: 5px; color: #fff; font-weight: bold; }
+        .card-cost { position: absolute; top: 2px; right: 2px; background: rgba(0,0,0,0.6); border-radius: 50%; width: 20px; height: 20px; font-size: 11px; line-height: 20px; }
+        #gameOver { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.95); padding: 40px; border-radius: 15px; border: 3px solid #1abc9c; }
+        #gameOver h2 { color: #1abc9c; margin-bottom: 20px; font-size: 28px; }
+        button { padding: 12px 30px; font-size: 18px; background: linear-gradient(135deg, #3498db, #2980b9); color: white; border: none; border-radius: 8px; cursor: pointer; font-family: inherit; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="828" height="540"></canvas>
+        <div id="ui">
+            <div class="stat"><span>☕ 风味值: <span id="hpDisplay">100</span>/<span id="maxHpDisplay">100</span></span></div>
+            <div class="stat"><span>⚡ 能量: <span id="energyDisplay">3</span>/<span id="maxEnergyDisplay">3</span></span></div>
+            <div class="stat"><span>🏰 关卡: <span id="floorDisplay">耶加雪菲</span></span></div>
+            <div class="stat"><span>🎯 萃取度: <span id="scoreDisplay">0</span>%</span></div>
+        </div>
+        <div id="message"></div>
+        <div id="flavorCards">
+            <h3>🎴 风味卡牌 (按数字键 1-5 选择，Enter使用，空格结束回合)</h3>
+            <div class="card-container">
+                <div class="flavor-card sour" data-type="sour"><span class="card-cost">1</span><span>🍋</span><span class="card-name">酸</span></div>
+                <div class="flavor-card sweet" data-type="sweet"><span class="card-cost">1</span><span>🍯</span><span class="card-name">甜</span></div>
+                <div class="flavor-card bitter" data-type="bitter"><span class="card-cost">2</span><span>🍫</span><span class="card-name">苦</span></div>
+                <div class="flavor-card aromatic" data-type="aromatic"><span class="card-cost">1</span><span>🌸</span><span class="card-name">香</span></div>
+                <div class="flavor-card umami" data-type="umami"><span class="card-cost">2</span><span>🍄</span><span class="card-name">醇</span></div>
+            </div>
+        </div>
+        <div id="controls">WASD / 方向键移动 | 数字键 1-5 选择风味卡牌 | Enter 使用卡牌 | 空格结束回合</div>
+        <div id="gameOver">
+            <h2>☕ 萃取完成！</h2>
+            <p>你完成了 <span id="finalFloor">耶加雪菲</span> 的萃取</p>
+            <p>最终萃取度: <span id="finalScore">0</span>%</p>
+            <button onclick="game.restart()">再来一杯</button>
+        </div>
+    </div>
+<script>
+// 风味地牢 - 咖啡主题卡牌Roguelike
+const CONFIG = { TILE_SIZE: 36, MAP_WIDTH: 23, MAP_HEIGHT: 15, FOV_RADIUS: 5 };
+
+const FlavorCards = {
+    sour: { name: '酸', emoji: '🍋', cost: 1, damage: 15, desc: '高酸度攻击' },
+    sweet: { name: '甜', emoji: '🍯', cost: 1, damage: 10, heal: 15, desc: '甜蜜攻击+回血' },
+    bitter: { name: '苦', emoji: '🍫', cost: 2, damage: 35, desc: '强力苦度攻击' },
+    aromatic: { name: '香', emoji: '🌸', cost: 1, damage: 8, aoe: true, desc: '香气AOE攻击' },
+    umami: { name: '醇', emoji: '🍄', cost: 2, damage: 20, defense: 5, desc: '醇厚攻击+防御' }
+};
+
+// 像素精灵
+const PixelSprites = {
+    createCanvas(s=16) { const c=document.createElement('canvas'); c.width=c.height=s; return c; },
+    getPlayer() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#8d6e63'; x.fillRect(4,8,8,7); x.fillStyle='#d4a574'; x.fillRect(5,4,6,5); x.fillStyle='#ffcc80'; x.fillRect(5,1,6,4); x.fillStyle='#5d4037'; x.fillRect(5,0,6,2); x.fillStyle='#fff'; x.fillRect(10,6,4,4); x.fillStyle='#6f4e37'; x.fillRect(11,7,2,2); return c; },
+    getAcidEnemy() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#c8e6c9'; x.beginPath(); x.ellipse(8,9,5,5,0,0,Math.PI*2); x.fill(); x.fillStyle='#1b5e20'; x.fillRect(6,7,2,2); x.fillRect(9,7,2,2); return c; },
+    getSweetEnemy() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#ffcdd2'; x.fillRect(5,5,6,8); x.fillStyle='#e91e63'; x.fillRect(5,6,6,2); x.fillRect(5,10,6,2); return c; },
+    getBitterEnemy() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#3e2723'; x.fillRect(4,4,8,9); x.fillStyle='#5d4037'; x.fillRect(5,5,6,2); x.fillRect(5,9,6,2); return c; },
+    getAromaEnemy() { const c=this.createCanvas(),x=c.getContext('2d'); const colors=['#f8bbd9','#f48fb1','#f06292']; for(let i=0;i<6;i++){const a=(i*60)*Math.PI/180;x.fillStyle=colors[i%3];x.beginPath();x.arc(8+Math.cos(a)*3,8+Math.sin(a)*3,3,0,Math.PI*2);x.fill();} x.fillStyle='#ffeb3b'; x.beginPath(); x.arc(8,8,3,0,Math.PI*2); x.fill(); return c; },
+    getCoffeeBean() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#6f4e37'; x.beginPath(); x.ellipse(8,8,5,7,Math.PI/4,0,Math.PI*2); x.fill(); x.fillStyle='#8d6e63'; x.beginPath(); x.ellipse(8,8,3,5,Math.PI/4,0,Math.PI*2); x.fill(); return c; },
+    getExit() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#455a64'; x.fillRect(3,3,10,10); x.fillStyle='#1abc9c'; x.fillRect(5,5,6,4); return c; },
+    getWall() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#3e2723'; x.fillRect(0,0,16,16); x.fillStyle='#4e342e'; x.fillRect(1,1,14,14); x.fillStyle='#d7ccc8'; x.fillRect(5,5,6,6); return c; },
+    getFloor() { const c=this.createCanvas(),x=c.getContext('2d'); x.fillStyle='#5d4037'; x.fillRect(0,0,16,16); x.fillStyle='#6d4c41'; x.fillRect(0,0,16,7); x.fillRect(0,8,16,8); return c; }
+};
+
+const SpriteMgr = {
+    sprites: {},
+    init() {
+        this.sprites.player = PixelSprites.getPlayer();
+        this.sprites.acid = PixelSprites.getAcidEnemy();
+        this.sprites.sweet = PixelSprites.getSweetEnemy();
+        this.sprites.bitter = PixelSprites.getBitterEnemy();
+        this.sprites.aroma = PixelSprites.getAromaEnemy();
+        this.sprites.coffee = PixelSprites.getCoffeeBean();
+        this.sprites.exit = PixelSprites.getExit();
+        this.sprites.wall = PixelSprites.getWall();
+        this.sprites.floor = PixelSprites.getFloor();
+    },
+    draw(ctx, name, x, y, size=36) { if(this.sprites[name]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(this.sprites[name], x, y, size, size); } }
+};
+
+class DungeonGenerator {
+    constructor(w,h){this.width=w;this.height=h;this.map=[];this.rooms=[];}
+    generate(){this.map=[];this.rooms=[];for(let y=0;y<this.height;y++){this.map[y]=[];for(let x=0;x<this.width;x++)this.map[y][x]={type:'wall',visible:false,explored:false};}const rc=4+Math.floor(Math.random()*3);for(let i=0;i<rc;i++)this.tryPlaceRoom();for(let i=0;i<this.rooms.length-1;i++)this.connectRooms(this.rooms[i],this.rooms[i+1]);return{map:this.map,rooms:this.rooms,startPos:this.getCenter(this.rooms[0]),exitPos:this.getCenter(this.rooms[this.rooms.length-1])};}
+    tryPlaceRoom(){const w=4+Math.floor(Math.random()*3),h=4+Math.floor(Math.random()*3),x=1+Math.floor(Math.random()*(this.width-w-2)),y=1+Math.floor(Math.random()*(this.height-h-2)),nr={x,y,w,h};for(const r of this.rooms)if(this.intersect(nr,r))return false;this.rooms.push(nr);for(let ry=y;ry<y+h;ry++)for(let rx=x;rx<x+w;rx++)this.map[ry][rx].type='floor';return true;}
+    intersect(r1,r2){return!(r1.x+r1.w<r2.x||r2.x+r2.w<r1.x||r1.y+r1.h<r2.y||r2.y+r2.h<r1.y);}
+    connectRooms(r1,r2){const c1=this.getCenter(r1),c2=this.getCenter(r2);if(Math.random()<0.5){this.hTunnel(c1.x,c2.x,c1.y);this.vTunnel(c1.y,c2.y,c2.x);}else{this.vTunnel(c1.y,c2.y,c1.x);this.hTunnel(c1.x,c2.x,c2.y);}}
+    hTunnel(x1,x2,y){for(let x=Math.min(x1,x2);x<=Math.max(x1,x2);x++)if(y>0&&y<this.height-1)this.map[y][x].type='floor';}
+    vTunnel(y1,y2,x){for(let y=Math.min(y1,y2);y<=Math.max(y1,y2);y++)if(x>0&&x<this.width-1)this.map[y][x].type='floor';}
+    getCenter(r){return{x:Math.floor(r.x+r.w/2),y:Math.floor(r.y+r.h/2)};}
+}
+
+class Entity{constructor(x,y,type){this.x=x;this.y=y;this.type=type;this.hp=100;this.maxHp=100;this.atk=10;this.def=0;}takeDamage(dmg){const a=Math.max(1,dmg-this.def);this.hp-=a;return a;}isAlive(){return this.hp>0;}}
+class Player extends Entity{constructor(x,y){super(x,y,'player');this.hp=100;this.maxHp=100;this.energy=3;this.maxEnergy=3;this.essence=0;}heal(n){this.hp=Math.min(this.maxHp,this.hp+n);}useEnergy(n){if(this.energy>=n){this.energy-=n;return true;}return false;}restoreEnergy(){this.energy=this.maxEnergy;}}
+class Enemy extends Entity{constructor(x,y,t){super(x,y,'enemy');this.etype=t;switch(t){case'acid':this.hp=25;this.maxHp=25;this.atk=8;this.def=0;this.essence=10;break;case'sweet':this.hp=35;this.maxHp=35;this.atk=6;this.def=2;this.essence=15;break;case'bitter':this.hp=50;this.maxHp=50;this.atk=12;this.def=3;this.essence=25;break;case'aroma':this.hp=20;this.maxHp=20;this.atk=5;this.def=0;this.essence=20;break;}}}
+class Item{constructor(x,y,t){this.x=x;this.y=y;this.type=t;this.value=t==='coffee'?25:10;}}
+
+class Game{
+    constructor(){this.canvas=document.getElementById('gameCanvas');this.ctx=this.canvas.getContext('2d');this.dungeonGen=new DungeonGenerator(CONFIG.MAP_WIDTH,CONFIG.MAP_HEIGHT);SpriteMgr.init();this.floor=1;this.map=null;this.player=null;this.enemies=[];this.items=[];this.exit=null;this.gameOver=false;this.msg='';this.msgTimer=0;this.selectedCard=null;this.setupInput();this.setupCards();this.init();this.loop();}
+    init(){this.gameOver=false;document.getElementById('gameOver').style.display='none';const d=this.dungeonGen.generate();this.map=d.map;this.player=new Player(d.startPos.x,d.startPos.y);this.exit=d.exitPos;this.enemies=[];this.spawnEnemies(d.rooms);this.items=[];this.spawnItems(d.rooms);this.updateFOV();this.updateUI();this.showMsg('☕ 欢迎来到耶加雪菲风味地牢！');}
+    spawnEnemies(rooms){const types=['acid','sweet','bitter','aroma'];const count=3+Math.floor(Math.random()*3);for(let i=0;i<count;i++){const r=rooms[1+Math.floor(Math.random()*(rooms.length-1))];const x=r.x+Math.floor(Math.random()*r.w),y=r.y+Math.floor(Math.random()*r.h);if(!this.occupied(x,y))this.enemies.push(new Enemy(x,y,types[Math.floor(Math.random()*types.length)]));}}
+    spawnItems(rooms){for(let i=0;i<3;i++){const r=rooms[Math.floor(Math.random()*rooms.length)];const x=r.x+Math.floor(Math.random()*r.w),y=r.y+Math.floor(Math.random()*r.h);if(!this.occupied(x,y)&&this.map[y][x].type==='floor')this.items.push(new Item(x,y,'coffee'));}}
+    occupied(x,y){if(this.player&&this.player.x===x&&this.player.y===y)return true;if(this.exit&&this.exit.x===x&&this.exit.y===y)return true;for(const e of this.enemies)if(e.x===x&&e.y===y)return true;for(const i of this.items)if(i.x===x&&i.y===y)return true;return false;}
+    setupCards(){document.querySelectorAll('.flavor-card').forEach((card,idx)=>{card.addEventListener('click',()=>this.selectCard(idx));});}
+    selectCard(idx){const cards=['sour','sweet','bitter','aromatic','umami'];const type=cards[idx];const cardData=FlavorCards[type];document.querySelectorAll('.flavor-card').forEach(c=>c.classList.remove('selected'));document.querySelectorAll('.flavor-card')[idx].classList.add('selected');this.selectedCard={type,...cardData};this.showMsg(`选择了 ${cardData.emoji} ${cardData.name} - ${cardData.desc}`);}
+    useCard(){if(!this.selectedCard){this.showMsg('请先选择一张风味卡牌！(按1-5)');return false;}if(!this.player.useEnergy(this.selectedCard.cost)){this.showMsg('能量不足！按空格结束回合恢复能量');return false;}const card=this.selectedCard;let target=this.getAdjacentEnemy();if(card.aoe){let hitCount=0;this.enemies.forEach(e=>{if(this.map[e.y][e.x].visible){e.takeDamage(card.damage);hitCount++;}});if(hitCount>0)this.showMsg(`${card.emoji} 香气弥漫，攻击了${hitCount}个敌人！`);else{this.player.energy+=card.cost;this.showMsg('范围内没有敌人！');return false;}}else if(target){const dmg=target.takeDamage(card.damage);this.showMsg(`${card.emoji} ${card.name}风味造成${dmg}伤害！`);if(card.heal){this.player.heal(card.heal);this.showMsg(`回复了${card.heal}风味值！`);}if(card.defense){this.player.def+=card.defense;this.showMsg(`醇厚度提升，防御+${card.defense}！`);}}else{this.showMsg('没有目标！请靠近敌人');this.player.energy+=card.cost;return false;}this.enemies.forEach(e=>{if(!e.isAlive()){this.player.essence+=e.essence;this.showMsg(`萃取了${e.essence}%风味精华！`);}});this.enemies=this.enemies.filter(e=>e.isAlive());document.querySelectorAll('.flavor-card').forEach(c=>c.classList.remove('selected'));this.selectedCard=null;this.updateUI();return true;}
+    getAdjacentEnemy(){const dirs=[[0,-1],[0,1],[-1,0],[1,0]];for(const[dx,dy]of dirs){const tx=this.player.x+dx,ty=this.player.y+dy;const enemy=this.enemies.find(e=>e.x===tx&&e.y===ty&&e.isAlive());if(enemy)return enemy;}return null;}
+    setupInput(){document.addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='5'){this.selectCard(parseInt(e.key)-1);return;}this.handleInput(e.key);});}
+    handleInput(key){if(this.gameOver)return;switch(key.toLowerCase()){case'w':case'arrowup':this.movePlayer(0,-1);break;case's':case'arrowdown':this.movePlayer(0,1);break;case'a':case'arrowleft':this.movePlayer(-1,0);break;case'd':case'arrowright':this.movePlayer(1,0);break;case' ':this.endTurn();break;case'enter':this.useCard();break;}}
+    movePlayer(dx,dy){const nx=this.player.x+dx,ny=this.player.y+dy;if(nx<0||nx>=CONFIG.MAP_WIDTH||ny<0||ny>=CONFIG.MAP_HEIGHT||this.map[ny][nx].type==='wall')return;const enemy=this.enemies.find(e=>e.x===nx&&e.y===ny&&e.isAlive());if(enemy){this.showMsg('按Enter使用风味卡攻击，或按空格结束回合');return;}this.player.x=nx;this.player.y=ny;this.pickupItem();if(nx===this.exit.x&&ny===this.exit.y){this.completeLevel();return;}this.updateFOV();this.updateUI();}
+    pickupItem(){const idx=this.items.findIndex(i=>i.x===this.player.x&&i.y===this.player.y);if(idx!==-1){const item=this.items[idx];if(item.type==='coffee'){this.player.heal(item.value);this.showMsg(`☕ 品尝咖啡，恢复${item.value}风味值！`);}this.items.splice(idx,1);this.updateUI();}}
+    endTurn(){this.player.restoreEnergy();this.enemyTurn();this.showMsg('回合结束，能量已恢复！');this.updateUI();}
+    enemyTurn(){for(const e of this.enemies){if(!e.isAlive())continue;const dx=this.player.x-e.x,dy=this.player.y-e.y;const dist=Math.abs(dx)+Math.abs(dy);if(dist<=4){let mx=0,my=0;if(Math.abs(dx)>Math.abs(dy))mx=dx>0?1:-1;else my=dy>0?1:-1;const nx=e.x+mx,ny=e.y+my;if(nx===this.player.x&&ny===this.player.y){const dmg=e.atk,actual=this.player.takeDamage(dmg);this.showMsg(`${e.etype}攻击，受到${actual}伤害！`);if(!this.player.isAlive())this.endGame();}else if(this.canMove(nx,ny)){e.x=nx;e.y=ny;}}}this.updateUI();}
+    canMove(x,y){if(x<0||x>=CONFIG.MAP_WIDTH||y<0||y>=CONFIG.MAP_HEIGHT)return false;if(this.map[y][x].type==='wall')return false;if(this.player.x===x&&this.player.y===y)return false;for(const e of this.enemies)if(e.x===x&&e.y===y&&e.isAlive())return false;return true;}
+    updateFOV(){for(let y=0;y<CONFIG.MAP_HEIGHT;y++){for(let x=0;x<CONFIG.MAP_WIDTH;x++){const d=Math.sqrt((x-this.player.x)**2+(y-this.player.y)**2);if(d<=CONFIG.FOV_RADIUS){this.map[y][x].visible=true;this.map[y][x].explored=true;}else this.map[y][x].visible=false;}}}
+    completeLevel(){this.gameOver=true;const score=Math.min(100,this.player.essence);document.getElementById('finalFloor').textContent='耶加雪菲';document.getElementById('finalScore').textContent=score;document.getElementById('gameOver').style.display='block';}
+    endGame(){this.gameOver=true;document.getElementById('finalFloor').textContent='耶加雪菲';document.getElementById('finalScore').textContent=this.player.essence;document.getElementById('gameOver').style.display='block';}
+    restart(){this.floor=1;this.init();}
+    showMsg(m){this.msg=m;this.msgTimer=Date.now();}
+    updateUI(){document.getElementById('hpDisplay').textContent=this.player.hp;document.getElementById('maxHpDisplay').textContent=this.player.maxHp;document.getElementById('energyDisplay').textContent=this.player.energy;document.getElementById('maxEnergyDisplay').textContent=this.player.maxEnergy;document.getElementById('scoreDisplay').textContent=this.player.essence;}
+    draw(){this.ctx.fillStyle='#0f0f1a';this.ctx.fillRect(0,0,this.canvas.width,this.canvas.height);for(let y=0;y<CONFIG.MAP_HEIGHT;y++){for(let x=0;x<CONFIG.MAP_WIDTH;x++){const tile=this.map[y][x];const px=x*CONFIG.TILE_SIZE,py=y*CONFIG.TILE_SIZE;if(tile.visible){if(tile.type==='wall')SpriteMgr.draw(this.ctx,'wall',px,py);else SpriteMgr.draw(this.ctx,'floor',px,py);}else if(tile.explored){this.ctx.fillStyle='#1a1a2e';this.ctx.fillRect(px,py,CONFIG.TILE_SIZE,CONFIG.TILE_SIZE);}}}for(const i of this.items){if(this.map[i.y][i.x].visible){const px=i.x*CONFIG.TILE_SIZE,py=i.y*CONFIG.TILE_SIZE;SpriteMgr.draw(this.ctx,'coffee',px,py);}}if(this.map[this.exit.y][this.exit.x].visible){SpriteMgr.draw(this.ctx,'exit',this.exit.x*CONFIG.TILE_SIZE,this.exit.y*CONFIG.TILE_SIZE);}for(const e of this.enemies){if(this.map[e.y][e.x].visible){const px=e.x*CONFIG.TILE_SIZE,py=e.y*CONFIG.TILE_SIZE;if(e.etype==='acid')SpriteMgr.draw(this.ctx,'acid',px,py);else if(e.etype==='sweet')SpriteMgr.draw(this.ctx,'sweet',px,py);else if(e.etype==='bitter')SpriteMgr.draw(this.ctx,'bitter',px,py);else if(e.etype==='aroma')SpriteMgr.draw(this.ctx,'aroma',px,py);}}SpriteMgr.draw(this.ctx,'player',this.player.x*CONFIG.TILE_SIZE,this.player.y*CONFIG.TILE_SIZE);if(this.msg&&Date.now()-this.msgTimer<2000){this.ctx.fillStyle='rgba(0,0,0,0.7)';this.ctx.fillRect(150,250,500,50);this.ctx.fillStyle='#f1c40f';this.ctx.font='16px monospace';this.ctx.textAlign='center';this.ctx.fillText(this.msg,400,280);}}
+    loop(){this.draw();requestAnimationFrame(()=>this.loop());}
+}
+
+const game=new Game();
+</script>
+</body>
+</html>
