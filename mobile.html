@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>风味地牢 - 移动端</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; }
+        body {
+            background: #0f0f1a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            color: #fff;
+            overflow: hidden;
+        }
+        #gameCanvas {
+            border: 2px solid #4a4a6a;
+            background: #0f0f1a;
+            image-rendering: pixelated;
+            max-width: 100vw;
+            max-height: 50vh;
+        }
+        #ui {
+            padding: 8px;
+            background: #2a2a4a;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            font-size: 12px;
+            width: 100%;
+        }
+        .stat { display: flex; align-items: center; gap: 4px; }
+        #message { 
+            min-height: 20px;
+            color: #f1c40f; 
+            font-size: 12px;
+            text-align: center;
+            padding: 5px;
+        }
+        #controls {
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(3, 60px);
+            gap: 5px;
+            margin-top: 10px;
+        }
+        .btn {
+            width: 60px;
+            height: 60px;
+            background: #4a4a6a;
+            border: 2px solid #6a6a8a;
+            border-radius: 10px;
+            color: #fff;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+        }
+        .btn:active { background: #6a6a8a; }
+        .btn.up { grid-column: 2; grid-row: 1; }
+        .btn.left { grid-column: 1; grid-row: 2; }
+        .btn.right { grid-column: 3; grid-row: 2; }
+        .btn.down { grid-column: 2; grid-row: 3; }
+        .btn.action { grid-column: 2; grid-row: 2; background: #e74c3c; }
+        #cards {
+            display: flex;
+            gap: 5px;
+            margin-top: 10px;
+            padding: 5px;
+            overflow-x: auto;
+            width: 100%;
+            justify-content: center;
+        }
+        .card {
+            width: 50px;
+            height: 70px;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            border: 2px solid rgba(255,255,255,0.3);
+            flex-shrink: 0;
+        }
+        .card.selected { border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        .card.sour { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+        .card.sweet { background: linear-gradient(135deg, #e74c3c, #c0392b); }
+        .card.bitter { background: linear-gradient(135deg, #8e44ad, #6c3483); }
+        .card.aromatic { background: linear-gradient(135deg, #f39c12, #d68910); }
+        .card.umami { background: linear-gradient(135deg, #3498db, #2980b9); }
+        .card-name { font-size: 10px; margin-top: 2px; }
+        #endTurn {
+            margin-top: 10px;
+            padding: 10px 30px;
+            background: #1abc9c;
+            border: none;
+            border-radius: 20px;
+            color: #fff;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">
+        <div class="stat">☕ <span id="hp">100</span></div>
+        <div class="stat">⚡ <span id="energy">3</span></div>
+        <div class="stat">🎯 <span id="score">0</span>%</div>
+    </div>
+    <div id="message">点击卡牌选择，靠近敌人后点击攻击</div>
+    <div id="cards">
+        <div class="card sour" data-type="sour" data-cost="1"><span>🍋</span><span class="card-name">酸</span></div>
+        <div class="card sweet" data-type="sweet" data-cost="1"><span>🍯</span><span class="card-name">甜</span></div>
+        <div class="card bitter" data-type="bitter" data-cost="2"><span>🍫</span><span class="card-name">苦</span></div>
+        <div class="card aromatic" data-type="aromatic" data-cost="1"><span>🌸</span><span class="card-name">香</span></div>
+        <div class="card umami" data-type="umami" data-cost="2"><span>🍄</span><span class="card-name">醇</span></div>
+    </div>
+    <div id="controls">
+        <div class="btn up" data-key="w">⬆️</div>
+        <div class="btn left" data-key="a">⬅️</div>
+        <div class="btn action" data-key="enter">⚔️</div>
+        <div class="btn right" data-key="d">➡️</div>
+        <div class="btn down" data-key="s">⬇️</div>
+    </div>
+    <button id="endTurn">结束回合</button>
+
+<script>
+// 移动端简化版风味地牢
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 根据屏幕大小调整画布
+const size = Math.min(window.innerWidth - 20, window.innerHeight * 0.5);
+canvas.width = size;
+canvas.height = size;
+
+const TILE_SIZE = Math.floor(size / 15);
+const MAP_SIZE = 15;
+
+// 简化游戏状态
+let player = { x: 7, y: 7, hp: 100, maxHp: 100, energy: 3, maxEnergy: 3, essence: 0, def: 0 };
+let enemies = [];
+let items = [];
+let exit = { x: 13, y: 13 };
+let selectedCard = null;
+let message = '欢迎来到风味地牢！';
+
+const cards = {
+    sour: { name: '酸', emoji: '🍋', cost: 1, damage: 15 },
+    sweet: { name: '甜', emoji: '🍯', cost: 1, damage: 10, heal: 10 },
+    bitter: { name: '苦', emoji: '🍫', cost: 2, damage: 30 },
+    aromatic: { name: '香', emoji: '🌸', cost: 1, damage: 8, aoe: true },
+    umami: { name: '醇', emoji: '🍄', cost: 2, damage: 20, defense: 3 }
+};
+
+// 生成地图
+function generateMap() {
+    enemies = [];
+    items = [];
+    player.x = 1; player.y = 1;
+    exit = { x: 13, y: 13 };
+    
+    // 生成敌人
+    const types = ['acid', 'sweet', 'bitter', 'aroma'];
+    for (let i = 0; i < 4; i++) {
+        enemies.push({
+            x: 3 + Math.floor(Math.random() * 10),
+            y: 3 + Math.floor(Math.random() * 10),
+            type: types[Math.floor(Math.random() * types.length)],
+            hp: 30,
+            maxHp: 30,
+            atk: 8,
+            essence: 15
+        });
+    }
+    
+    // 生成物品
+    for (let i = 0; i < 3; i++) {
+        items.push({
+            x: 2 + Math.floor(Math.random() * 11),
+            y: 2 + Math.floor(Math.random() * 11),
+            type: 'coffee',
+            value: 20
+        });
+    }
+}
+
+// 绘制
+function draw() {
+    ctx.fillStyle = '#0f0f1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // 绘制网格
+    for (let y = 0; y < MAP_SIZE; y++) {
+        for (let x = 0; x < MAP_SIZE; x++) {
+            const px = x * TILE_SIZE;
+            const py = y * TILE_SIZE;
+            
+            // 地板
+            ctx.fillStyle = ((x + y) % 2 === 0) ? '#3d2817' : '#4a3728';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            
+            // 墙壁（边界）
+            if (x === 0 || x === MAP_SIZE - 1 || y === 0 || y === MAP_SIZE - 1) {
+                ctx.fillStyle = '#2d1b0f';
+                ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            }
+        }
+    }
+    
+    // 绘制出口
+    ctx.fillStyle = '#1abc9c';
+    ctx.fillRect(exit.x * TILE_SIZE + 4, exit.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${TILE_SIZE * 0.6}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.fillText('☕', exit.x * TILE_SIZE + TILE_SIZE / 2, exit.y * TILE_SIZE + TILE_SIZE * 0.75);
+    
+    // 绘制物品
+    items.forEach(item => {
+        ctx.fillStyle = '#6f4e37';
+        ctx.beginPath();
+        ctx.arc(item.x * TILE_SIZE + TILE_SIZE / 2, item.y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE / 3, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    
+    // 绘制敌人
+    enemies.forEach(e => {
+        const colors = { acid: '#c8e6c9', sweet: '#ffcdd2', bitter: '#5d4037', aroma: '#f8bbd9' };
+        ctx.fillStyle = colors[e.type] || '#888';
+        ctx.fillRect(e.x * TILE_SIZE + 4, e.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+        // 血条
+        ctx.fillStyle = '#e74c3c';
+        ctx.fillRect(e.x * TILE_SIZE + 2, e.y * TILE_SIZE - 4, (TILE_SIZE - 4) * (e.hp / e.maxHp), 3);
+    });
+    
+    // 绘制玩家
+    ctx.fillStyle = '#d4a574';
+    ctx.fillRect(player.x * TILE_SIZE + 4, player.y * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+    ctx.fillStyle = '#fff';
+    ctx.font = `${TILE_SIZE * 0.5}px Arial`;
+    ctx.fillText('☕', player.x * TILE_SIZE + TILE_SIZE / 2, player.y * TILE_SIZE + TILE_SIZE * 0.7);
+}
+
+// 移动
+function move(dx, dy) {
+    const nx = player.x + dx;
+    const ny = player.y + dy;
+    
+    if (nx < 1 || nx >= MAP_SIZE - 1 || ny < 1 || ny >= MAP_SIZE - 1) return;
+    
+    const enemy = enemies.find(e => e.x === nx && e.y === ny && e.hp > 0);
+    if (enemy) {
+        showMsg('选择卡牌后点击攻击按钮！');
+        return;
+    }
+    
+    player.x = nx;
+    player.y = ny;
+    
+    // 捡物品
+    const itemIdx = items.findIndex(i => i.x === nx && i.y === ny);
+    if (itemIdx !== -1) {
+        player.hp = Math.min(player.maxHp, player.hp + items[itemIdx].value);
+        items.splice(itemIdx, 1);
+        showMsg('☕ 恢复风味值！');
+    }
+    
+    // 到达出口
+    if (nx === exit.x && ny === exit.y) {
+        showMsg(`🎉 萃取完成！萃取度: ${player.essence}%`);
+        setTimeout(() => {
+            player.essence = 0;
+            player.hp = player.maxHp;
+            player.energy = player.maxEnergy;
+            generateMap();
+        }, 2000);
+    }
+    
+    enemyTurn();
+    updateUI();
+    draw();
+}
+
+// 使用卡牌
+function useCard() {
+    if (!selectedCard) {
+        showMsg('请先选择一张卡牌！');
+        return;
+    }
+    
+    const card = cards[selectedCard];
+    if (player.energy < card.cost) {
+        showMsg('能量不足！');
+        return;
+    }
+    
+    const target = enemies.find(e => 
+        (Math.abs(e.x - player.x) + Math.abs(e.y - player.y) === 1) && e.hp > 0
+    );
+    
+    if (card.aoe) {
+        let hit = 0;
+        enemies.forEach(e => {
+            if (e.hp > 0) {
+                e.hp -= card.damage;
+                hit++;
+            }
+        });
+        if (hit > 0) {
+            player.energy -= card.cost;
+            showMsg(`${card.emoji} 香气攻击${hit}个敌人！`);
+        }
+    } else if (target) {
+        target.hp -= card.damage;
+        player.energy -= card.cost;
+        showMsg(`${card.emoji} 造成${card.damage}伤害！`);
+        
+        if (card.heal) {
+            player.hp = Math.min(player.maxHp, player.hp + card.heal);
+            showMsg(`回复${card.heal}风味值！`);
+        }
+        if (card.defense) {
+            player.def += card.defense;
+        }
+        
+        if (target.hp <= 0) {
+            player.essence += target.essence;
+            showMsg(`萃取${target.essence}%精华！`);
+        }
+    } else {
+        showMsg('没有相邻的敌人！');
+        return;
+    }
+    
+    enemies = enemies.filter(e => e.hp > 0);
+    updateUI();
+    draw();
+}
+
+// 敌人回合
+function enemyTurn() {
+    enemies.forEach(e => {
+        const dx = player.x - e.x;
+        const dy = player.y - e.y;
+        const dist = Math.abs(dx) + Math.abs(dy);
+        
+        if (dist <= 4 && dist > 1) {
+            const mx = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0;
+            const my = mx === 0 ? (dy > 0 ? 1 : -1) : 0;
+            const nx = e.x + mx;
+            const ny = e.y + my;
+            
+            if (nx !== player.x || ny !== player.y) {
+                e.x = nx;
+                e.y = ny;
+            }
+        } else if (dist === 1) {
+            const dmg = Math.max(1, e.atk - player.def);
+            player.hp -= dmg;
+            showMsg(`受到${dmg}伤害！`);
+            if (player.hp <= 0) {
+                showMsg('游戏结束！');
+                setTimeout(() => {
+                    player.hp = player.maxHp;
+                    player.energy = player.maxEnergy;
+                    player.essence = 0;
+                    generateMap();
+                }, 2000);
+            }
+        }
+    });
+}
+
+// 结束回合
+function endTurn() {
+    player.energy = player.maxEnergy;
+    enemyTurn();
+    showMsg('回合结束，能量恢复！');
+    updateUI();
+    draw();
+}
+
+// 更新UI
+function updateUI() {
+    document.getElementById('hp').textContent = player.hp;
+    document.getElementById('energy').textContent = player.energy;
+    document.getElementById('score').textContent = player.essence;
+}
+
+// 显示消息
+function showMsg(msg) {
+    message = msg;
+    document.getElementById('message').textContent = msg;
+}
+
+// 事件监听
+document.querySelectorAll('.btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const key = btn.dataset.key;
+        if (key === 'w') move(0, -1);
+        else if (key === 's') move(0, 1);
+        else if (key === 'a') move(-1, 0);
+        else if (key === 'd') move(1, 0);
+        else if (key === 'enter') useCard();
+    });
+});
+
+document.querySelectorAll('.card').forEach((card, idx) => {
+    card.addEventListener('click', () => {
+        document.querySelectorAll('.card').forEach(c => c.classList.remove('selected'));
+        card.classList.add('selected');
+        const types = ['sour', 'sweet', 'bitter', 'aromatic', 'umami'];
+        selectedCard = types[idx];
+        const c = cards[selectedCard];
+        showMsg(`选择 ${c.emoji} ${c.name} (消耗${c.cost}能量)`);
+    });
+});
+
+document.getElementById('endTurn').addEventListener('click', endTurn);
+
+// 初始化
+generateMap();
+updateUI();
+draw();
+</script>
+</body>
+</html>
